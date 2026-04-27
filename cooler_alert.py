@@ -42,26 +42,32 @@ def check_availability(site_name, url):
         # Log page length for debugging
         log_message(f"  Page content length: {len(text)} characters")
         
-        # Check for availability indicators
-        keywords = ['cooler', 'air conditioner', 'ac', 'cooling']
-        stock_keywords = ['out of stock', 'unavailable', 'sold out', 'no stock', 'not available']
+        # Check for availability indicators - be more specific
+        availability_keywords = ['available', 'in stock', 'rent now', 'book now', 'add to cart', '₹', '$']
+        unavailability_keywords = ['out of stock', 'unavailable', 'sold out', 'no stock', 'not available', 'coming soon', 'temporarily unavailable']
         
-        found_keywords = [k for k in keywords if k in text]
-        found_stock_keywords = [k for k in stock_keywords if k in text]
+        found_availability = [k for k in availability_keywords if k in text]
+        found_unavailability = [k for k in unavailability_keywords if k in text]
         
-        log_message(f"  Found keywords: {found_keywords}")
-        log_message(f"  Stock status keywords: {found_stock_keywords}")
+        log_message(f"  Availability indicators: {found_availability}")
+        log_message(f"  Unavailability indicators: {found_unavailability}")
         
-        # Look for product listings (heuristic)
-        product_elements = soup.find_all(['div', 'span', 'p'], class_=lambda x: x and any(word in x.lower() for word in ['product', 'item', 'card', 'listing']))
-        log_message(f"  Product elements found: {len(product_elements)}")
+        # Look for actual product cards or listings
+        product_selectors = [
+            soup.find_all('div', class_=lambda x: x and any(word in x.lower() for word in ['product', 'item', 'card', 'listing', 'product-card'])),
+            soup.find_all('a', href=lambda x: x and 'product' in x.lower()),
+            soup.find_all('button', string=lambda x: x and any(word in x.lower() for word in ['rent', 'book', 'add to cart']))
+        ]
         
-        # If we find product keywords AND no "out of stock", consider it available
-        if found_keywords and not any(k in text for k in stock_keywords):
-            log_message(f"  ✓ AVAILABLE on {site_name}")
+        total_products = sum(len(selector) for selector in product_selectors)
+        log_message(f"  Product elements found: {total_products}")
+        
+        # More strict logic: Must have availability indicators AND no unavailability indicators AND some products
+        if (found_availability and not found_unavailability and total_products > 0):
+            log_message(f"  ✓ AVAILABLE on {site_name} (found {len(found_availability)} availability signals, {total_products} products)")
             return True
         else:
-            log_message(f"  ✗ Not available on {site_name}")
+            log_message(f"  ✗ Not available on {site_name} (availability: {len(found_availability)}, unavailability: {len(found_unavailability)}, products: {total_products})")
             return False
             
     except Exception as e:
